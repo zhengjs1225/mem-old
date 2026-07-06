@@ -217,15 +217,7 @@ export function FileDetailPage() {
             </CardHeader>
             <CardBody className="p-0">
               {related?.results.length ? (
-                <ol className="divide-y divide-border">
-                  {related.results.map((r) => (
-                    <RelatedRow
-                      key={r.file.id}
-                      file={r.file}
-                      relation={r.relation}
-                    />
-                  ))}
-                </ol>
+                <RelatedGrouped results={related.results} />
               ) : (
                 <div className="p-4 text-xs text-fg-subtle">{t('search.none')}</div>
               )}
@@ -438,14 +430,64 @@ function kindIcon(kind: FileKind) {
   return FileQuestion;
 }
 
+const RELATION_CONFIG: Record<string, { labelKey: string; badgeTone: string; sectionLabel: string }> = {
+  same_topic: { labelKey: 'related.same_topic', badgeTone: 'accent', sectionLabel: 'related.same_topic' },
+  same_event: { labelKey: 'related.same_event', badgeTone: 'event', sectionLabel: 'related.same_event' },
+  same_person: { labelKey: 'related.same_person', badgeTone: 'warn', sectionLabel: 'related.same_person' },
+};
+
+function RelatedGrouped({ results }: { results: Array<{ file: MemFile; relation: string; score: number }> }) {
+  const groups: Record<string, typeof results> = {};
+  for (const r of results) {
+    if (!groups[r.relation]) groups[r.relation] = [];
+    groups[r.relation].push(r);
+  }
+  const order = ['same_topic', 'same_event', 'same_person'];
+  return (
+    <>
+      {order.map((rel) => {
+        const items = groups[rel];
+        if (!items?.length) return null;
+        const cfg = RELATION_CONFIG[rel];
+        return (
+          <div key={rel} className="border-t border-border first:border-t-0">
+            <div className="px-4 pt-3 pb-1 text-2xs uppercase tracking-wider text-fg-subtle font-medium">
+              {tt(cfg.sectionLabel)}
+            </div>
+            <ol className="divide-y divide-border">
+              {items.map((r) => (
+                <RelatedRow
+                  key={r.file.id}
+                  file={r.file}
+                  relation={r.relation}
+                  tone={cfg.badgeTone}
+                />
+              ))}
+            </ol>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+const RELATION_BADGE_CLASS: Record<string, string> = {
+  accent: 'bg-accent/10 text-accent border-accent/30',
+  warn: 'bg-warn/10 text-warn border-warn/30',
+  event: 'bg-purple-500/10 text-purple-500 border-purple-500/30',
+};
+
 function RelatedRow({
   file,
   relation,
+  tone,
 }: {
   file: MemFile;
   relation: string;
+  tone?: string;
 }) {
   const Icon = kindIcon(file.kind);
+  const badgeClass = RELATION_BADGE_CLASS[tone ?? ''] ?? 'bg-bg-inset text-fg-subtle border-border';
   return (
     <Link
       to={`/files/${file.id}`}
@@ -464,7 +506,14 @@ function RelatedRow({
         </div>
         <div className="text-2xs text-fg-subtle">{file.caption ?? file.summary ?? '—'}</div>
       </div>
-      <Badge tone="muted">{tt(`related.${relation}`)}</Badge>
+      <span
+        className={
+          'inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-2xs font-medium tracking-wide whitespace-nowrap ' +
+          badgeClass
+        }
+      >
+        {tt(`related.${relation}`)}
+      </span>
     </Link>
   );
 }
