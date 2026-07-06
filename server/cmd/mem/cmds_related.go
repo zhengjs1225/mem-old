@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -22,6 +23,25 @@ type relatedResp struct {
 	FileID  string       `json:"file_id"`
 	Related []relatedHit `json:"related"`
 	Note    string       `json:"note,omitempty"`
+}
+
+// formatMarkdown renders related results as a markdown table suitable for
+// pasting into documentation.
+func formatMarkdown(resp relatedResp) string {
+	if len(resp.Related) == 0 {
+		if resp.Note != "" {
+			return fmt.Sprintf("(no related: %s)\n", resp.Note)
+		}
+		return "(no related files)\n"
+	}
+	var b strings.Builder
+	b.WriteString("| # | Score | Type | Name | Path |\n")
+	b.WriteString("|---|-------|------|------|------|\n")
+	for i, r := range resp.Related {
+		score := fmt.Sprintf("%.3f", r.Score)
+		b.WriteString(fmt.Sprintf("| %d | %s | %s | %s | %s |\n", i+1, score, r.Type, r.Name, r.Path))
+	}
+	return b.String()
 }
 
 func newRelatedCmd() *cobra.Command {
@@ -67,29 +87,34 @@ Relation types currently supported:
 			if err := c.doJSON("GET", path+q, nil, &resp); err != nil {
 				return err
 			}
-			if format == "json" {
+			switch format {
+			case "json":
 				enc := json.NewEncoder(os.Stdout)
 				enc.SetIndent("", "  ")
 				return enc.Encode(resp)
-			}
-			if len(resp.Related) == 0 {
-				if resp.Note != "" {
-					fmt.Printf("(no related: %s)\n", resp.Note)
-				} else {
-					fmt.Println("(no related files)")
+			case "markdown":
+				fmt.Print(formatMarkdown(resp))
+				return nil
+			default:
+				if len(resp.Related) == 0 {
+					if resp.Note != "" {
+						fmt.Printf("(no related: %s)\n", resp.Note)
+					} else {
+						fmt.Println("(no related files)")
+					}
+					return nil
+				}
+				for i, r := range resp.Related {
+					fmt.Printf("%2d. [%.3f / %s] %s\n", i+1, r.Score, r.Type, r.Name)
+					fmt.Printf("    %s  (%s, %s)\n", r.FileID, r.MIME, r.Path)
 				}
 				return nil
 			}
-			for i, r := range resp.Related {
-				fmt.Printf("%2d. [%.3f / %s] %s\n", i+1, r.Score, r.Type, r.Name)
-				fmt.Printf("    %s  (%s, %s)\n", r.FileID, r.MIME, r.Path)
-			}
-			return nil
 		},
 	}
 	cmd.Flags().StringVar(&typ, "type", "", "filter: same_topic|same_event|same_person|sequel")
 	cmd.Flags().IntVar(&limit, "limit", 0, "max results (default 10)")
-	cmd.Flags().StringVar(&format, "format", "text", "text|json")
+	cmd.Flags().StringVar(&format, "format", "text", "text|json|markdown")
 
 	cmd.AddCommand(newRelatedRebuildCmd())
 	return cmd
